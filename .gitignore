@@ -1,0 +1,20 @@
+# Secrets / credentials — never commit these
+.authinfo
+.authinfo.gpg
+authinfo
+authinfo.gpg
+*.gpg
+*.pem
+*.key
+secrets.el
+.env
+.env.*
+
+# Emacs / Doom local + generated noise
+.local/
+eln-cache/
+*.elc
+auto-save-list/
+*~
+\#*\#
+.\#*
