@@ -20,7 +20,6 @@
   - [[#org-mode][Org mode]]
   - [[#org-roam][Org-roam]]
 - [[#packages][Packages]]
-  - [[#beacon][Beacon]]
   - [[#treemacs][Treemacs]]
   - [[#history-length][History length]]
   - [[#auto-activation-snippets][Auto-activation snippets]]
@@ -29,6 +28,8 @@
   - [[#imenu-list][Imenu-list]]
   - [[#info-colors][info-colors]]
   - [[#ruff-format][ruff-format]]
+  - [[#agent-shell][Agent-shell]]
+  - [[#code-cells][Code-cells]]
 - [[#latex][LaTeX]]
 - [[#python-lsp-configuration][Python LSP Configuration]]
 
@@ -37,15 +38,21 @@ Make sure you have [[https://github.com/doomemacs/doomemacs][Doom Emacs]] alread
 
 =git clone https://github.com/pprobst/yukimacs-doom.git ~/.config/doom=
 
-=git clone --depth 1 https://gitlab.com/protesilaos/iosevka-comfy.git ~/.local/share/fonts/iosevka-comfy=
+Install the [[https://github.com/protesilaos/aporetic][Aporetic]] fonts (e.g. the =ttf-aporetic= package on Arch).
 
 * General
 ** Shell configuration
-Fix Fish shell compatibility issues (non-POSIX shell).
+Fix Fish shell compatibility issues (non-POSIX shell): Emacs' internal shell
+calls use bash, while interactive terminals use fish.
+
+Ghostel downloads its pre-built native module on first use (no Zig needed).
 #+begin_src emacs-lisp :tangle yes
 (setq shell-file-name (executable-find "bash"))
-(setq-default vterm-shell "/usr/bin/fish")
 (setq-default explicit-shell-file-name "/usr/bin/fish")
+
+(after! ghostel
+  (setq ghostel-shell "/usr/bin/fish"
+        ghostel-module-auto-install 'download))
 #+end_src
 
 ** User
@@ -66,7 +73,7 @@ Some functionality uses this to identify you, e.g. GPG configuration, email clie
 
  #+begin_src emacs-lisp :tangle yes
 (setq doom-font (font-spec :family "Aporetic Sans Mono" :size 15)
-      doom-variable-pitch-font (font-spec :family "Aporetic Sans Mono" :size 15)
+      doom-variable-pitch-font (font-spec :family "Aporetic Sans" :size 15)
       doom-big-font (font-spec :family "Aporetic Sans Mono" :size 20))
 
 (after! doom-themes
@@ -81,7 +88,6 @@ Some functionality uses this to identify you, e.g. GPG configuration, email clie
 ** Theme
 #+begin_src emacs-lisp :tangle yes
 ;; Some dark themes
-;;(setq doom-theme 'yukimacs)
 ;;(setq doom-theme 'modus-vivendi-tinted)
 ;;(setq doom-theme 'modus-vivendi)
 ;;(setq doom-theme 'doom-one)
@@ -104,18 +110,18 @@ Some functionality uses this to identify you, e.g. GPG configuration, email clie
 
 ** QoL
 *** Indent guides
+Provided by the =:ui indent-guides= module (indent-bars). These override the
+module's defaults, so they must run after it.
 #+begin_src emacs-lisp :tangle yes
-(use-package! indent-bars
-  :hook ((prog-mode) . indent-bars-mode)) ; or whichever modes you prefer
-(setq
-    indent-bars-color '(highlight :face-bg t :blend 0.15)
-    indent-bars-pattern "."
-    indent-bars-width-frac 0.5
-    indent-bars-pad-frac 0.25
-    indent-bars-zigzag nil
-    indent-bars-color-by-depth '(:regexp "outline-\\([0-9]+\\)" :blend 1) ; blend=1: blend with BG only
-    indent-bars-highlight-current-depth '(:blend 0.5) ; pump up the BG blend on current
-    indent-bars-display-on-blank-lines t)
+(after! indent-bars
+  (setq indent-bars-color '(highlight :face-bg t :blend 0.15)
+        indent-bars-pattern "."
+        indent-bars-width-frac 0.5
+        indent-bars-pad-frac 0.25
+        indent-bars-zigzag nil
+        indent-bars-color-by-depth '(:regexp "outline-\\([0-9]+\\)" :blend 1) ; blend=1: blend with BG only
+        indent-bars-highlight-current-depth '(:blend 0.5) ; pump up the BG blend on current
+        indent-bars-display-on-blank-lines t))
 #+end_src
 
 *** Display Line Numbers
@@ -157,12 +163,14 @@ Some functionality uses this to identify you, e.g. GPG configuration, email clie
 
 * Dired
 ** File associations
+Default programs suggested by =!= (shell command) and =&= (async shell command)
+on a file in dired. Prepended to Doom's =xdg-open= defaults.
 #+begin_src emacs-lisp :tangle yes
-(setq dired-open-extensions '(("jpg" . "nsxiv")
-                              ("png" . "nsxiv")
-                              ("mkv" . "mpv")
-                              ("mp3" . "mpv")
-                              ("mp4" . "mpv")))
+(after! dired-x
+  (setq dired-guess-shell-alist-user
+        (append '(("\\.\\(?:jpe?g\\|png\\)\\'" "nsxiv")
+                  ("\\.\\(?:mkv\\|mp4\\|mp3\\)\\'" "mpv"))
+                dired-guess-shell-alist-user)))
 #+end_src
 
 * Org
@@ -177,66 +185,54 @@ Some functionality uses this to identify you, e.g. GPG configuration, email clie
 #+end_src
 
 ** Org-roam
-A plain-text personal knowledge management system.
+A plain-text personal knowledge management system. Doom's =+roam= flag already
+enables DB autosync and =org-roam-completion-everywhere=.
 #+begin_src emacs-lisp :tangle yes
-(use-package! org-roam
-:custom
-(org-roam-directory "~/Notes")
-(org-roam-completion-everywhere t)
-(org-roam-capture-templates
-    ;; "d" is the letter you'll press to choose the template.
-    ;; "default" is the full name of the template.
-    ;; plain is the type of text being inserted.
-    ;; "%?" is the text that will be inserted.
-    ;; unnarrowed t ensures that the full file will be displayed when captured.
-    '(("d" "default" plain "%?"
-        :if-new (file+head "%<%Y-%m-%d-%H%M%S>-${slug}.org" "#+title: ${title}\n#+date: %U\n")
-        :unnarrowed t)
-    ("p" "project" plain "* Goals\n\n%?\n\n* Tasks\n\n** TODO Add initial tasks\n\n* Dates\n\n"
-        :if-new (file+head "%<%Y-%m-%d-%H%M%S>-${slug}.org" "#+title: ${title}\n#+filetags: project")
-        :unnarrowed t)))
-    (org-roam-dailies-capture-templates
+(setq org-roam-directory (file-truename "~/Notes"))
+
+(after! org-roam
+  (setq org-roam-capture-templates
+        ;; "d" is the key, "default" the name, plain the type, "%?" the inserted text.
+        ;; unnarrowed t ensures that the full file will be displayed when captured.
+        '(("d" "default" plain "%?"
+           :if-new (file+head "%<%Y-%m-%d-%H%M%S>-${slug}.org" "#+title: ${title}\n#+date: %U\n")
+           :unnarrowed t)
+          ("p" "project" plain "* Goals\n\n%?\n\n* Tasks\n\n** TODO Add initial tasks\n\n* Dates\n\n"
+           :if-new (file+head "%<%Y-%m-%d-%H%M%S>-${slug}.org" "#+title: ${title}\n#+filetags: project")
+           :unnarrowed t))
+        org-roam-dailies-capture-templates
         '(("d" "default daily" entry
-        "* %<%H:%M> %?"
-        :if-new (file+head "%<%Y-%m-%d>.org" "#+title: %<%Y-%m-%d %A>\n#+filetags: daily"))
-        ("t" "task" entry
-        "* TODO %?"
-        :if-new (file+head "%<%Y-%m-%d>.org" "#+title: %<%Y-%m-%d %A>\n#+filetags: daily")
-        :unnarrowed t)))
-:bind (("C-c n l" . org-roam-buffer-toggle)
-        ("C-c n f" . org-roam-node-find)
-        ("C-c n i" . org-roam-node-insert)
-        ("C-c n t" . org-roam-tag-add)
-        ("C-c n a" . org-roam-alias-add)
-        ("C-c n o" . org-id-get-create)
-        :map org-mode-map
-        ("C-M-i" . completion-at-point)
-        :map org-roam-dailies-map
-        ("Y" . org-roam-dailies-capture-yesterday)
-        ("T" . org-roam-dailies-capture-tomorrow))
-:bind-keymap
-("C-c n d" . org-roam-dailies-map)
-:config
-(org-roam-setup)
-(require 'org-roam-dailies) ;; Ensure the keymap is available
-(org-roam-db-autosync-mode))
+           "* %<%H:%M> %?"
+           :if-new (file+head "%<%Y-%m-%d>.org" "#+title: %<%Y-%m-%d %A>\n#+filetags: daily"))
+          ("t" "task" entry
+           "* TODO %?"
+           :if-new (file+head "%<%Y-%m-%d>.org" "#+title: %<%Y-%m-%d %A>\n#+filetags: daily")
+           :unnarrowed t))))
+
+(use-package! org-roam-dailies
+  :bind-keymap ("C-c n d" . org-roam-dailies-map)
+  :config
+  (map! :map org-roam-dailies-map
+        "Y" #'org-roam-dailies-capture-yesterday
+        "T" #'org-roam-dailies-capture-tomorrow))
+
+(map! "C-c n l" #'org-roam-buffer-toggle
+      "C-c n f" #'org-roam-node-find
+      "C-c n i" #'org-roam-node-insert
+      "C-c n t" #'org-roam-tag-add
+      "C-c n a" #'org-roam-alias-add
+      "C-c n o" #'org-id-get-create
+      (:map org-mode-map
+       "C-M-i" #'completion-at-point))
 
 (defun bms/org-roam-rg-search ()
-  "Search org-roam directory using consult-ripgrep. With live-preview."
+  "Search the org-roam directory using consult-ripgrep, with live preview."
   (interactive)
-  (let ((consult-ripgrep "rg --null --multiline --ignore-case --type org --line-buffered --color=always --max-columns=500 --no-heading --line-number . -e ARG OPTS"))
-    (consult-ripgrep org-roam-directory)))
-(global-set-key (kbd "C-c rr") 'bms/org-roam-rg-search)
+  (consult-ripgrep org-roam-directory))
+(map! "C-c r r" #'bms/org-roam-rg-search)
 #+end_src
-
 
 * Packages
-** Beacon
-Briefly highlights the cursor when switching windows/buffers.
-#+begin_src emacs-lisp :tangle yes
-(beacon-mode 1)
-#+end_src
-
 ** Treemacs
 Display files in a tree-like structure.
 #+begin_src emacs-lisp :tangle yes
@@ -276,27 +272,17 @@ Nested snippets.
 #+end_src
 
 ** Keycast
-Show what you're doing on-screen.
+Show the current command and its key binding in the header line. Toggle it on
+demand (e.g. when screencasting) with =SPC t k=.
 #+begin_src emacs-lisp :tangle yes
-(use-package! keycast
-  :after doom-modeline
-  :commands keycast-mode
-  :config
-  (define-minor-mode keycast-mode
-    "Show current command and its key binding in the mode line."
-    :global t
-    (if keycast-mode
-        (progn
-          (add-hook 'pre-command-hook 'keycast--update t)
-          (add-to-list 'global-mode-string '("" keycast-mode-line " ")))
-      (remove-hook 'pre-command-hook 'keycast--update)
-      (setq global-mode-string (remove '("" keycast-mode-line " ") global-mode-string))))
-  (keycast-mode))
+(map! :leader
+      :desc "Keycast" "t k" #'keycast-header-line-mode)
 #+end_src
 
 ** Imenu-list
 Imenu produces menus for accessing locations in documents, typically in the current buffer.
 'imenu-list' has imenu displayed as a vertical split that you can toggle show/hide.
+This takes over =SPC t i= from the indent-guides toggle (=M-x indent-bars-mode=).
 
 | COMMAND                 | DESCRIPTION                      | KEYBINDING |
 |-------------------------+----------------------------------+------------|
@@ -322,7 +308,8 @@ Colorful manual pages.
 Configure ruff as the Python formatter (built into Doom's Python module).
 Format-on-save is already enabled via the =(format +onsave)= flag in init.el.
 #+BEGIN_SRC emacs-lisp :tangle yes
-(set-formatter! 'ruff :modes '(python-mode python-ts-mode))
+(after! python
+  (set-formatter! 'ruff :modes '(python-mode python-ts-mode)))
 #+END_SRC
 
 ** Agent-shell
@@ -333,11 +320,19 @@ Anthropic uses login-based authentication by default (no API key stored here).
 #+BEGIN_SRC emacs-lisp :tangle yes
 (use-package! agent-shell
   :defer t
-  :init
-  (require 'acp)
   :config
   (setq agent-shell-anthropic-authentication
         (agent-shell-anthropic-make-authentication :login t)))
+#+END_SRC
+
+** Code-cells
+Jupyter-style cells (=# %%=) in Python buffers, evaluated in the REPL from the
+=:tools eval= module. Opening an =.ipynb= converts it to a script and back on
+save (requires =jupytext=, e.g. =uv tool install jupytext=). Cell outputs are not kept.
+Commands live under =C-c %= (=e= eval cell, =s= eval and step, =n=/=p= next/previous cell).
+#+BEGIN_SRC emacs-lisp :tangle yes
+(use-package! code-cells
+  :hook ((python-mode python-ts-mode) . code-cells-mode-maybe))
 #+END_SRC
 
 * LaTeX
@@ -352,6 +347,10 @@ Anthropic uses login-based authentication by default (no API key stored here).
 
 * Python LSP Configuration
 Configure basedpyright as the language server for Python.
+
+Doom recommends [[https://github.com/astral-sh/ty][ty]] instead. To try it, install it
+(=uv tool install ty=): lsp-mode gives =ty-ls= a higher priority than pyright, so
+it is picked automatically once it is on =PATH=.
 #+begin_src emacs-lisp :tangle yes
 (setq lsp-pyright-langserver-command "basedpyright")
 #+end_src
